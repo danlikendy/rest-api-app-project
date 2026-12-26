@@ -1,5 +1,9 @@
 # Organizations Directory API
 
+[Interactive study](https://danlikendy.github.io/rest_api_app_project/) · The directory API connects organizations to buildings and a three-level activity taxonomy.
+
+This geometry demo is local. Geographic coordinates require a suitable distance calculation and units.
+
 REST API для справочника организаций с поддержкой зданий и видов деятельности
 
 ## Описание

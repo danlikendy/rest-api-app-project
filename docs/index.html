@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How far does a directory search reach? · Artem Tsygantsov</title><meta name="description" content="The directory API connects organizations to buildings and a three-level activity taxonomy.">
+<style>
+:root{color-scheme:light dark;--bg:#faf9f5;--fg:#202421;--sub:#525d58;--rule:#cdd2ca;--ink:#096955;--wash:#eaf0e9}
+@media(prefers-color-scheme:dark){:root{--bg:#151917;--fg:#edf0e9;--sub:#b5c0b8;--rule:#414a45;--ink:#87dbc2;--wash:#222e29}}
+*{box-sizing:border-box}body{margin:auto;width:min(92%,780px);background:var(--bg);color:var(--fg);font:19px/1.6 Georgia,serif;padding:0 5px 60px}
+nav,footer,small,label,button,dt,output,summary{font:15px/1.45 system-ui,sans-serif}nav,footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:24px 0;border-bottom:1px solid var(--rule)}
+a{color:var(--ink);text-underline-offset:4px}nav a{text-decoration:none}nav a:first-child{color:var(--fg);font-weight:650}
+header{margin-top:64px}small,dt{color:var(--sub)}header small{letter-spacing:.12em;text-transform:uppercase;font-size:12px}h1,h2{font-weight:400;line-height:1.09;letter-spacing:-.035em;text-wrap:balance}h1{font-size:clamp(40px,7vw,65px);margin:15px 0 20px}header p{font-size:22px;color:var(--sub)}h2{margin:46px 0 14px;font-size:33px}p{max-width:66ch}
+dl{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--rule);padding:22px 0;gap:12px}dd{font-size:clamp(26px,5vw,42px);margin:0;color:var(--ink);font-variant-numeric:tabular-nums}
+form{background:var(--wash);padding:clamp(16px,4vw,30px);border-radius:6px}label{display:block;margin:0 0 14px}b{float:right}input{width:100%;accent-color:var(--ink);display:block;margin:8px 0}button{background:transparent;color:var(--ink);border:1px solid var(--ink);padding:7px 14px;border-radius:4px;cursor:pointer}output{display:block;border-top:1px solid var(--rule);padding:16px 0;font-size:19px;font-weight:600;color:var(--ink)}footer{border-top:1px solid var(--rule);margin-top:42px}summary{cursor:pointer}code{font-size:.85em;overflow-wrap:anywhere}progress{width:100%;accent-color:var(--ink)}@media(max-width:490px){dt{font-size:12px}header{margin-top:34px}body{font-size:17px}}
+</style></head><body><nav><a href="https://tsygantsov.ru">Artem Tsygantsov</a><a href="https://tsygantsov.ru/research">Research</a><a href="https://github.com/danlikendy/rest_api_app_project">GitHub ↗</a></nav>
+<main><header><small>Engineering notes · Directory API</small><h1>How far does a directory search reach?</h1><p>The directory API connects organizations to buildings and a three-level activity taxonomy.</p></header>
+<dl><div><dt>Levels</dt><dd>3</dd></div><div><dt>API</dt><dd>REST</dd></div><div><dt>Port</dt><dd>8000</dd></div></dl>
+<h2>Keep identities separate</h2><p>A building can host several organizations and an organization can belong to multiple activities. For a parent category search, collect descendants first and deduplicate matching organization IDs before counting results.</p>
+<h2>Check a radius</h2><p>Test a synthetic east–north offset in a local flat coordinate system. The boundary is inclusive.</p>
+<form id="lab"><div id="inputs"></div><output aria-live="polite" id="result"></output><button type="reset">Reset inputs</button></form>
+<small>All calculations run in your browser. Inputs stay on this device.</small>
+<h2>What the result can tell us</h2><p>This geometry demo is local. Geographic coordinates require a suitable distance calculation and units.</p>
+</main><footer><a href="https://github.com/danlikendy/rest_api_app_project/blob/main/README.md">Methods &amp; reproduction</a><a href="https://github.com/danlikendy/rest_api_app_project/tree/main/docs">Page source</a></footer>
+<script>
+const fields=[["East (m)",0,1000,300],["North (m)",0,1000,400],["Radius (m)",0,1500,500]];
+const form=document.querySelector('#lab');
+const inputs=fields.map(([name,min,max,value,step=1])=>{
+  const label=document.createElement('label'), input=document.createElement('input'), number=document.createElement('b');
+  Object.assign(input,{type:'range',min,max,step,defaultValue:value});
+  input.setAttribute('aria-label',name);
+  label.append(name,number,input);
+  document.querySelector('#inputs').append(label);
+  return input;
+});
+function render(){
+  const values=inputs.map(input=>{
+    input.previousElementSibling.textContent=input.value;
+    return Number(input.value);
+  });
+  document.querySelector('#result').textContent=calculate(values);
+}
+const calculate=([x,y,r])=>Math.hypot(x,y).toFixed(1)+' m · '+(Math.hypot(x,y)<=r?'Inside':'Outside');
+form.oninput=render;
+form.onreset=()=>requestAnimationFrame(render);
+render();
+</script></body></html> 
