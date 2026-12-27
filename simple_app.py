@@ -162,14 +162,18 @@ class InMemoryDB:
         return [org for org in self.organizations if name.lower() in org["name"].lower()]
     
     def search_organizations_by_radius(self, lat: float, lng: float, radius_km: float) -> List[Dict[str, Any]]:
-        def distance(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-            import math
-            return 6371 * math.acos(
-                math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * 
-                math.cos(math.radians(lng2) - math.radians(lng1)) + 
-                math.sin(math.radians(lat1)) * math.sin(math.radians(lat2))
-            )
-        
+        import math
+
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180 and
+                math.isfinite(radius_km) and radius_km >= 0):
+            raise ValueError("Invalid coordinates or radius")
+
+        def distance(lat1, lng1, lat2, lng2):
+            a, b = math.radians(lat1), math.radians(lat2)
+            h = (math.sin((b - a) / 2) ** 2 + math.cos(a) * math.cos(b)
+                 * math.sin(math.radians(lng2 - lng1) / 2) ** 2)
+            return 12742 * math.asin(math.sqrt(min(1.0, h)))
+
         result = []
         for org in self.organizations:
             building = next(b for b in self.buildings if b["id"] == org["building_id"])
@@ -249,11 +253,14 @@ class APIHandler(BaseHTTPRequestHandler):
                 if parts[3] == 'name' and 'name' in query_params:
                     name = query_params['name'][0]
                     response = db.search_organizations_by_name(name)
-                elif parts[3] == 'radius' and all(k in query_params for k in ['latitude', 'longitude', 'radius_km']):
-                    lat = float(query_params['latitude'][0])
-                    lng = float(query_params['longitude'][0])
-                    radius = float(query_params['radius_km'][0])
-                    response = db.search_organizations_by_radius(lat, lng, radius)
+                elif parts[3] == 'radius':
+                    try:
+                        values = [float(query_params[key][0])
+                                  for key in ('latitude', 'longitude', 'radius_km')]
+                        response = db.search_organizations_by_radius(*values)
+                    except (KeyError, ValueError):
+                        self.send_error(400, "Invalid coordinates or radius")
+                        return
                 elif parts[3] == 'rectangle' and all(k in query_params for k in ['min_latitude', 'max_latitude', 'min_longitude', 'max_longitude']):
                     min_lat = float(query_params['min_latitude'][0])
                     max_lat = float(query_params['max_latitude'][0])
