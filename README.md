@@ -1,146 +1,64 @@
 # Organizations Directory API
 
-[Interactive study](https://danlikendy.github.io/rest-api-app-project/) · The directory API connects organizations to buildings and a three-level activity taxonomy.
+[Interactive distance study](https://danlikendy.github.io/rest-api-app-project/) · [HTTP adapter](simple_app.py) · [Directory model](directory.py) · [Tests](tests/)
 
-This geometry demo is local. Geographic coordinates require a suitable distance calculation and units.
+A read-only Python service for searching eight sample organizations by building, name, activity, radius or rectangle. The directory lives in memory. Restarting loads the same five buildings and fifteen activities. No database server or runtime packages are required.
 
-REST API для справочника организаций с поддержкой зданий и видов деятельности
+## Run locally
 
-## Описание
+Use Python 3.11 or newer from the repository root. Generate a fresh key in a private terminal and start the server.
 
-Приложение предоставляет API для работы с:
-- **Организации** - название, телефоны, здание, виды деятельности
-- **Здания** - адрес, географические координаты
-- **Виды деятельности** - иерархическая структура (до 3 уровней)
-
-## Быстрый старт
-
-### 1. Запуск сервера
 ```bash
+export DIRECTORY_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 python3 simple_app.py
 ```
 
-### 2. Открыть интерфейс
-Откройте `advanced_test.html` в браузере для тестирования API
+Open [the local console](http://127.0.0.1:8000/demo) and supply the same key. To use a key from a password manager, set DIRECTORY_API_KEY to that value before starting the process. The console is served by the API. Opening the HTML file directly is unsupported.
 
-## API Endpoints
+The server accepts 32–256 printable ASCII characters without spaces and binds to 127.0.0.1. Only the console shell is public. Every JSON request requires one X-API-Key header. The console sends the key to the same origin only. The static GitHub Pages demo never needs credentials.
 
-**Base URL:** `http://localhost:8000` (или ваш IP)  
-**API Key:** `api-key`
+## Endpoints
 
-### Организации
+All routes below use GET. Replace {id} with a positive integer.
 
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| GET | `/organizations` | Все организации |
-| GET | `/organizations/{id}` | Организация по ID |
-| GET | `/organizations/search/name?name={name}` | Поиск по названию |
-| GET | `/organizations/building/{building_id}` | Организации в здании |
-| GET | `/organizations/activity/{activity_id}` | Организации по виду деятельности |
-| GET | `/organizations/search/radius?latitude={lat}&longitude={lng}&radius_km={km}` | Поиск в радиусе |
-| GET | `/organizations/search/rectangle?min_latitude={min_lat}&max_latitude={max_lat}&min_longitude={min_lng}&max_longitude={max_lng}` | Поиск в области |
+| Path | Behavior |
+|---|---|
+| / | Service information |
+| /organizations, /buildings, /activities | List sample records |
+| /organizations/{id}, /buildings/{id}, /activities/{id} | Find one record |
+| /organizations/building/{id} | All tenants of one building |
+| /organizations/activity/{id} | Include descendants once per organization |
+| /organizations/search/name | Case-insensitive substring in name |
+| /organizations/search/radius | latitude, longitude, radius_km |
+| /organizations/search/rectangle | min_latitude, max_latitude, min_longitude, max_longitude |
 
-### Справочники
+Use a client with the same environment variable. This example requests a one-kilometer radius.
 
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| GET | `/buildings` | Все здания |
-| GET | `/activities` | Все виды деятельности |
+```python
+import json
+import os
+from urllib.request import Request, urlopen
 
-## Примеры запросов
+url = "http://127.0.0.1:8000/organizations/search/radius?latitude=55.7558&longitude=37.6176&radius_km=1"
+request = Request(url, headers={"X-API-Key": os.environ["DIRECTORY_API_KEY"]})
+with urlopen(request, timeout=5) as response:
+    print([row["id"] for row in json.load(response)])  # [1, 2, 6, 7, 8]
+```
 
-### Получить все организации
+## Search semantics
+
+- The haversine formula uses a spherical radius of 6,371 km. The radius is inclusive. Distance is computed once per building. Results follow dataset order. Zero distance includes all tenants at the center.
+- Latitude ranges from −90 to 90 and longitude from −180 to 180 degrees. Rectangles include both edges. Split a rectangle crossing the antimeridian into two queries. Reversed bounds are rejected.
+- Parent levels increase by one per edge up to level three. Duplicate IDs, invalid levels, dangling parents and missing organization references fail validation on startup.
+- Valid empty searches return HTTP 200 and an empty list. Invalid search parameters return 400, missing or invalid credentials 401, unknown records or routes 404, and unsupported common methods 405.
+
+## Verify
+
 ```bash
-curl -H 'X-API-Key: api-key' http://localhost:8000/organizations
+python3 -m pip install pytest
+python3 -m pytest -q
 ```
 
-### Поиск по названию
-```bash
-curl -H 'X-API-Key: api-key' "http://localhost:8000/organizations/search/name?name=Рога"
-```
+Tests use a temporary loopback port and generated credentials. They cover HTTP responses, shared buildings, tree traversal, Unicode search, invalid inputs and geographic boundaries.
 
-### Поиск по виду деятельности
-```bash
-curl -H 'X-API-Key: api-key' http://localhost:8000/organizations/activity/1
-```
-
-### Поиск в радиусе
-```bash
-curl -H 'X-API-Key: api-key' "http://localhost:8000/organizations/search/radius?latitude=55.7558&longitude=37.6176&radius_km=5"
-```
-
-### Поиск в прямоугольной области
-```bash
-curl -H 'X-API-Key: api-key' "http://localhost:8000/organizations/search/rectangle?min_latitude=55.7&max_latitude=55.8&min_longitude=37.6&max_longitude=37.7"
-```
-
-## Структура данных
-
-### Организация
-```json
-{
-  "id": 1,
-  "name": "ООО Рога и Копыта",
-  "phones": ["2-222-222", "3-333-333"],
-  "building": {
-    "id": 1,
-    "address": "г. Москва, ул. Ленина 1, офис 3",
-    "latitude": 55.7558,
-    "longitude": 37.6176
-  },
-  "activities": [
-    {
-      "id": 2,
-      "name": "Мясная продукция",
-      "parent_id": 1
-    }
-  ]
-}
-```
-
-### Здание
-```json
-{
-  "id": 1,
-  "address": "г. Москва, ул. Ленина 1, офис 3",
-  "latitude": 55.7558,
-  "longitude": 37.6176
-}
-```
-
-### Вид деятельности
-```json
-{
-  "id": 1,
-  "name": "Еда",
-  "parent_id": null,
-  "children": [
-    {
-      "id": 2,
-      "name": "Мясная продукция",
-      "parent_id": 1
-    }
-  ]
-}
-```
-
-## Особенности
-
-- **Иерархический поиск**: Поиск по виду деятельности находит все подкатегории
-- **Геопространственный поиск**: Поиск по радиусу и прямоугольной области
-- **CORS поддержка**: Работает с веб-интерфейсом
-- **API Key аутентификация**: Статический ключ для доступа
-
-## Файлы проекта
-
-- `simple_app.py` - Основное приложение (HTTP сервер)
-- `advanced_test.html` - Веб-интерфейс для тестирования API
-- `README.md` - Документация
-
-## Технические детали
-
-- **Язык**: Python 3
-- **HTTP сервер**: Встроенный `http.server`
-- **База данных**: In-memory (SQLite)
-- **Аутентификация**: API Key в заголовке `X-API-Key`
-- **Формат данных**: JSON
+This local demonstration uses the Python standard library HTTP server. Keep it on loopback. It has no TLS, per-user authorization, persistent storage or rate limiting.
