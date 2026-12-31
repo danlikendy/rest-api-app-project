@@ -41,35 +41,59 @@ main{padding:36px 18px 24px}body{font-size:17px}
 dl{display:block;padding:10px 0}dl div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0}dd{font-size:1.05rem;margin:0;text-align:right}
 form{padding:16px}input{height:36px}footer{padding-inline:8px}footer span{margin:0;width:100%}
 }
+.distance{display:grid;grid-template-columns:6em 1fr 5em;gap:8px;align-items:center;font:14px system-ui;margin:14px 0;font-variant-numeric:tabular-nums}
+.distance span:last-child{text-align:right}.track{position:relative;height:10px;background:#eee}.track i{display:block;height:100%;background:#aaa;min-width:3px}
+.inside i{background:#176354}.inside{color:#124c42;font-weight:600}.track:after{content:"";position:absolute;left:var(--edge);top:-5px;height:20px;border-left:2px solid #111}
+#chart{margin:26px 0}output{line-height:1.5}
+@media(max-width:420px){.distance{font-size:12px;grid-template-columns:5.7em 1fr 4.6em}}
 </style></head><body>
-<main id="study"><header><small>Engineering notes · Directory API</small><h1>How far does a directory search reach?</h1><p>The directory API connects organizations to buildings and a three-level activity taxonomy.</p></header>
-<dl><div><dt>Levels</dt><dd>3</dd></div><div><dt>API</dt><dd>REST</dd></div><div><dt>Port</dt><dd>8000</dd></div></dl>
-<h2>Keep identities separate</h2><p>A building can host several organizations and an organization can belong to multiple activities. For a parent category search, collect descendants first and deduplicate matching organization IDs before counting results.</p>
-<h2>Check a radius</h2><p>Test a synthetic east–north offset in a local flat coordinate system. The boundary is inclusive.</p>
-<form id="lab"><div id="inputs"></div><output aria-live="polite" id="result"></output><button type="reset">Reset inputs</button></form>
-<small>All calculations run in your browser. Inputs stay on this device.</small>
-<h2>Interpretation and limits</h2><p>This geometry demo is local. Geographic coordinates require a suitable distance calculation and units.</p>
+<main><header><small>Engineering notes · Directory API</small>
+<h1>How far does a directory search reach?</h1>
+<p>Set the search radius to zero and two organizations still appear. They share the building at the center of the search.</p></header>
+<dl><div><dt>Organizations</dt><dd>8</dd></div><div><dt>Buildings</dt><dd>5</dd></div><div><dt>Activities</dt><dd>15</dd></div></dl>
+<h2>Move the boundary</h2>
+<p>The center is building 1 at 55.7558° N, 37.6176° E. Each bar shows a building’s distance from that point. The black mark is your search limit. A check marks buildings inside the radius.</p>
+<form id="lab">
+<label>Radius in meters<b id="meters"></b><input id="radius" aria-label="Radius in meters" type="range" min="0" max="4000" value="1000"></label>
+<div id="chart"></div><output id="result" aria-live="polite"></output>
+<button type="button" id="reset">Reset radius</button></form>
+<small>Sample data only. This browser example uses the same coordinates and spherical distance formula as the local Python service. No key or device location is needed.</small>
+<h2>Why the count jumps</h2>
+<p>Building 5 is about 291 meters away and adds one tenant. Building 2 is about 824 meters away and adds two. The API checks the building once, then returns every organization located there.</p>
+<p>Distances are rounded for display. The comparison uses the unrounded value, including the boundary. Try 291 and 292 meters to see the difference. The model assumes a spherical Earth with a radius of 6,371 km. It measures straight-line surface distance rather than travel along streets.</p>
+<h2>One organization, several activities</h2>
+<p>The automotive category contains passenger cars, which in turn contains parts. An organization listed under both cars and parts should appear once in a search for automotive businesses. The directory expands the category tree first, then checks each organization once.</p>
+<h2>Run the same search</h2>
+<p>Use the <a href="https://github.com/danlikendy/rest-api-app-project#run-locally">local console</a> to inspect the JSON response. The API takes kilometers. A browser radius of 1,000 meters corresponds to <code>radius_km=1</code>.</p>
 </main><footer><a href="https://danlikendy.github.io/danlikendy/">All studies</a><a href="https://github.com/danlikendy/rest-api-app-project#readme">Project README</a><a href="https://github.com/danlikendy/rest-api-app-project/blob/main/docs/index.html">Page source</a><span>© 2026 Artem Tsygantsov</span></footer>
 <script>
-const fields=[["East (m)",0,1000,300],["North (m)",0,1000,400],["Radius (m)",0,1500,500]];
-const form=document.querySelector('#lab');
-const inputs=fields.map(([name,min,max,value,step=1])=>{
-  const label=document.createElement('label'), input=document.createElement('input'), number=document.createElement('b');
-  Object.assign(input,{type:'range',min,max,step,defaultValue:value});
-  input.setAttribute('aria-label',name);
-  label.append(name,number,input);
-  document.querySelector('#inputs').append(label);
-  return input;
-});
-function render(){
-  const values=inputs.map(input=>{
-    input.previousElementSibling.textContent=input.value;
-    return Number(input.value);
-  });
-  document.querySelector('#result').textContent=calculate(values);
+const buildings=[[1,55.7558,37.6176,2],[2,55.7616,37.6094,2],[3,55.7522,37.5914,2],[4,55.7890,37.6123,1],[5,55.7539,37.6208,1]];
+function meters(lat,lng){
+  const rad=Math.PI/180,a=buildings[0][1]*rad,b=lat*rad;
+  const h=Math.sin((b-a)/2)**2+Math.cos(a)*Math.cos(b)*Math.sin((lng-buildings[0][2])*rad/2)**2;
+  return 12742000*Math.asin(Math.sqrt(Math.min(1,h)));
 }
-const calculate=([x,y,r])=>Math.hypot(x,y).toFixed(1)+' m · '+(Math.hypot(x,y)<=r?'Inside':'Outside');
-form.oninput=render;
-form.onreset=()=>requestAnimationFrame(render);
+const rows=buildings.map(([id,lat,lng,n])=>({id,n,d:meters(lat,lng)})).sort((a,b)=>a.d-b.d);
+const byId=id=>document.getElementById(id);
+function render(){
+  const r=Number(byId('radius').value),chart=byId('chart');
+  byId('meters').textContent=r+' m';
+  chart.replaceChildren();
+  chart.style.setProperty('--edge',r/40+'%');
+  let count=0, tenants=0;
+  for(const {id,n,d} of rows){
+    const hit=d<=r;
+    if(hit){count++;tenants+=n}
+    const row=document.createElement('div'),label=document.createElement('span'),track=document.createElement('div'),bar=document.createElement('i'),value=document.createElement('span');
+    row.className=hit?'distance inside':'distance';
+    label.textContent=(hit?'✓ ':'')+'Building '+id;
+    track.className='track';bar.style.width=d/40+'%';track.append(bar);
+    value.textContent=Math.round(d)+' m';
+    row.append(label,track,value);chart.append(row);
+  }
+  byId('result').textContent=tenants+' organizations in '+count+(count===1?' building':' buildings');
+}
+byId('radius').oninput=render;
+byId('reset').onclick=()=>{byId('radius').value=1000;render()};
 render();
-</script></body></html> 
+</script></body></html>
